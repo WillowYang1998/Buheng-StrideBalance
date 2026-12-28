@@ -1,6 +1,7 @@
 # 步衡 · Buheng-StrideBalance
 
 > 本地运行的 AI 跑步教练工作台：7 天微周期（路跑 / 越野）+ 力量训练 + 身体状态 + 经期阶段联动 + 轨迹与地图。
+> 当前版本：**v1.0.1** · 架构模块化与性能优化版；适配 **佳明本能 Instinct 一代** 手表，对女性用户友好。
 
 步衡是一套**单机运行的个人训练管理工具**。它从佳明中国 Personal API 只读同步活动、轨迹与身体状态，结合本地规则与大模型生成每周训练计划，并支持导出 Garmin `.fit` 课程文件。项目不包含后端服务，也不向任何第三方上传个人数据。
 
@@ -12,6 +13,7 @@
 
 ## 目录
 
+- [版本说明（v1.0.1）](#版本说明v101)
 - [功能特性](#功能特性)
 - [隐私与数据安全](#隐私与数据安全)
 - [快速开始（首次使用指南）](#快速开始首次使用指南)
@@ -21,6 +23,27 @@
 - [常见问题](#常见问题)
 - [贡献](#贡献)
 - [许可证](#许可证)
+
+---
+
+## 版本说明（v1.0.1）
+
+v1.0.1 是对 v1.0.0 的**架构与性能优化版**：不改变任何既有功能语义，`data/` 与 `config/` 数据格式完全兼容，可直接覆盖升级。
+
+### 架构优化
+- **后端模块化**：原单文件 `scripts/server.py` 拆分为 HTTP 基础层 `web_core.py`（请求封装、静态资源、路由分发、ETag/gzip）与五个业务 API 模块：`api_system.py`（状态/设置/主题/评价）、`api_plan.py`（常规/目标计划）、`api_health.py`（经期/配速/身体/跑鞋/RPE）、`api_records.py`（比赛/历史/轨迹列表）、`api_map.py`（地图代理与 `/data/` 资源）。
+- **前端拆分**：原 `web/app.js` 按领域拆分为 `web/js/` 下 9 个脚本（core / plan / history / goal / cycle_rpe / overview_tracks / body / boot / map）与独立 `web/app.css`，仍无构建步骤、无第三方框架。
+- **保持约束**：核心服务仍仅依赖 Python 标准库，本地优先（仅 `127.0.0.1`），默认端口仍为 `8766`，主题色源仍为 `web/themes.json`。
+
+### 性能优化
+- HTTP/1.1 keep-alive 连接复用，静态资源与数据文件支持 `ETag` 条件请求（304）。
+- 文本/JSON/SVG/GPX 响应按 `Accept-Encoding` 自动 gzip 压缩。
+- 前端轮询改为轻量 `/api/versions` 版本号探测，页面不可见时自动暂停，避免后台空转。
+- 计划、目标、经期、身体、历史与轨迹 SVG 重着色等高频接口增加基于文件版本的进程内缓存（文件变更即自动失效）。
+
+### 适用设备与人群
+- **手表适配**：当前版本针对 **佳明本能 Instinct 一代（Garmin Instinct 1）** 进行活动/身体数据同步与 `.fit` 训练课程导出的适配与验证；其他佳明型号未逐一实测，课程导入路径可能略有差异。
+- **女性友好**：内置经期记录（经期 / 卵泡 / 排卵 / 黄体四阶段环与月历），周期阶段会自动进入训练计划生成上下文；静息心率、睡眠、身体电量等指标与训练负荷联动。所有经期与身体数据仅保存在本机 `data/`，不上传、不入库。
 
 ---
 
@@ -155,7 +178,13 @@ Buheng-StrideBalance/
 ├── .gitignore                 排除个人数据、私有配置与运行产物
 ├── LICENSE                    MIT 许可证
 ├── scripts\
-│   ├── server.py              本地 HTTP 服务（标准库，零依赖）
+│   ├── server.py              本地 HTTP 服务入口与路由装配（标准库，零依赖）
+│   ├── web_core.py            HTTP 基础层：请求封装、静态资源与路由分发
+│   ├── api_system.py          状态、设置、主题、评审与示例数据接口
+│   ├── api_plan.py            常规训练计划与目标计划接口
+│   ├── api_health.py          经期、配速、身体状态、跑鞋与 RPE 接口
+│   ├── api_records.py         比赛日历、历史统计与轨迹列表接口
+│   ├── api_map.py             轨迹地图、离线区域与 /data/ 静态数据接口
 │   ├── sample_data.py         合成示例数据生成与首次初始化
 │   ├── garmin_client.py       佳明中国 Personal API 只读客户端
 │   ├── garmin_sync.py         增量同步与历史回填
@@ -178,7 +207,10 @@ Buheng-StrideBalance/
 │   ├── theme.py / theme_build.py   主题配色后端与生成器（色源为 web/themes.json）
 │   └── ...                    其他辅助模块
 ├── web\
-│   ├── index.html / app.js / md.js   页面、交互与 Markdown 渲染
+│   ├── index.html             页面结构与脚本装载顺序（无构建步骤）
+│   ├── app.css                页面样式（配色变量来自 theme.css）
+│   ├── js\                    前端脚本按领域拆分（core / plan / history / goal / cycle_rpe / overview_tracks / body / boot / map），按 index.html 中顺序加载
+│   ├── md.js                  Markdown 渲染
 │   ├── themes.json / theme.css / theme.js   主题色源与自动生成的三套主题
 │   └── vendor\leaflet\               本地化 Leaflet 1.9.4（离线可用，BSD-2-Clause，附 LICENSE）
 ├── data_sample\               合成示例数据（不含真实个人信息）
